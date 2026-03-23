@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  labels:
+    app: postgres
+spec:
+  # ClusterIP = internal only, not accessible from outside the cluster.
+  # Your backend pods reach the database at:
+  # postgres-service:5432
+  # Kubernetes DNS resolves that name automatically.
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

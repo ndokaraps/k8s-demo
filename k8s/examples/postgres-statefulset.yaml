@@ -1,3 +1,9 @@
+# StatefulSet manages stateful applications with stable identities
+# Use for databases, message queues, or apps requiring persistent storage
+# Key differences from Deployment:
+# - Pods get stable names: postgres-0, postgres-1, etc.
+# - Pods are created/deleted in order (0, 1, 2...)
+# - Each Pod gets its own PersistentVolume
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -5,11 +11,18 @@ metadata:
   labels:
     app: postgres
 spec:
+  # Associated headless Service for stable DNS names
+  # Each Pod gets DNS: postgres-0.postgres-service.default.svc.cluster.local
   serviceName: postgres-service
+  
+  # Number of Pods to maintain
+  # For production HA, use 3+ with replication configured
   replicas: 1
+  
   selector:
     matchLabels:
       app: postgres
+  
   template:
     metadata:
       labels:
@@ -17,34 +30,63 @@ spec:
     spec:
       containers:
         - name: postgres
+          # Official PostgreSQL image (Alpine variant for smaller size)
           image: postgres:15-alpine
           ports:
             - containerPort: 5432
+          
           # Pull credentials from the Secret — never hardcode passwords
+          # These become environment variables that PostgreSQL uses for initialization
           envFrom:
             - secretRef:
                 name: postgres-secret
+          
+          # Resource requirements
+          # Database workloads typically need more memory than CPU
           resources:
             requests:
-              cpu:    "250m"
+              cpu:    "250m"  # 0.25 CPU cores
               memory: "256Mi"
             limits:
-              cpu:    "500m"
+              cpu:    "500m"  # 0.5 CPU cores
               memory: "512Mi"
+          
           # Mount the persistent volume into the container
           # Data written here survives pod restarts and replacements
+          # PostgreSQL stores all database files in this directory
           volumeMounts:
             - name: postgres-storage
+              # PostgreSQL data directory
+              # IMPORTANT: For postgres, use subPath to avoid issues with lost+found
               mountPath: /var/lib/postgresql/data
+          
+          # Optional but recommended: add liveness and readiness probes
+          # livenessProbe:
+          #   exec:
+          #     command: ["pg_isready", "-U", "postgres"]
+          #   initialDelaySeconds: 30
+          #   periodSeconds: 10
 
-  # volumeClaimTemplates is what makes StatefulSet different from Deployment.
-  # Each pod gets its OWN persistent volume — they are never shared.
-  # If postgres-0 is replaced, the new pod reattaches to the same volume.
+  # volumeClaimTemplates is what makes StatefulSet different from Deployment
+  # Each pod gets its OWN persistent volume — they are never shared
+  # If postgres-0 is replaced, the new pod reattaches to the same volume
+  # This preserves data across Pod restarts, updates, and rescheduling
   volumeClaimTemplates:
     - metadata:
         name: postgres-storage
       spec:
+        # ReadWriteOnce: volume can be mounted by a single node
+        # ReadWriteMany: multiple nodes can mount (not supported by most storage)
+        # ReadOnlyMany: multiple nodes can mount read-only
         accessModes: ["ReadWriteOnce"]
+        
+        # Storage class (optional): defines the type of storage
+        # If omitted, uses the default StorageClass in the cluster
+        # storageClassName: "standard"  # or "fast-ssd", "slow", etc.
+        
         resources:
           requests:
+            # Amount of storage to provision
+            # In Minikube, this uses hostPath storage
+            # In cloud, this provisions persistent disks (EBS, PD, etc.)
             storage: 5Gi

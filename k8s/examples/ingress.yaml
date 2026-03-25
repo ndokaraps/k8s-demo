@@ -1,25 +1,45 @@
+# Ingress manages external HTTP/HTTPS access to Services in the cluster
+# Provides load balancing, SSL termination, and name-based virtual hosting
+# REQUIRES: An Ingress Controller (like nginx-ingress) to be installed
+# Enable in Minikube: minikube addons enable ingress
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: app-ingress
   annotations:
-    # nginx is the most common ingress controller.
-    # It must be installed separately in the cluster.
+    # Annotations configure the Ingress Controller behavior
+    # nginx is the most common ingress controller
+    # It must be installed separately in the cluster
+    # This rewrites /api/foo to /foo when forwarding to backend
     nginx.ingress.kubernetes.io/rewrite-target: /
+    # Other common annotations:
+    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # nginx.ingress.kubernetes.io/rate-limit: "100"
 spec:
   rules:
+    # Host-based routing: traffic for this hostname follows these rules
+    # In production, use your actual domain
+    # For local testing, add "127.0.0.1 myapp.example.com" to /etc/hosts
     - host: myapp.example.com
       http:
         paths:
+          # Path-based routing: route traffic based on URL path
+          # Rules are evaluated in order (most specific first)
+          
           # All /api/* requests go to the backend service
           - path: /api
+            # Prefix: matches /api, /api/, /api/users, etc.
+            # Exact: matches only exactly /api
+            # ImplementationSpecific: depends on Ingress Controller
             pathType: Prefix
             backend:
               service:
                 name: backend-service
                 port:
                   number: 80
+          
           # All other requests go to the frontend service
+          # This is the catch-all route (must come after more specific routes)
           - path: /
             pathType: Prefix
             backend:
@@ -27,8 +47,13 @@ spec:
                 name: frontend-service
                 port:
                   number: 80
-  # TLS — associate a Secret containing the SSL certificate
+  
+  # TLS configuration for HTTPS
+  # Associate a Secret containing the SSL certificate and private key
+  # Create with: kubectl create secret tls myapp-tls-secret --cert=cert.pem --key=key.pem
   tls:
     - hosts:
         - myapp.example.com
+      # Secret must be in the same namespace as the Ingress
+      # Must contain keys: tls.crt and tls.key
       secretName: myapp-tls-secret

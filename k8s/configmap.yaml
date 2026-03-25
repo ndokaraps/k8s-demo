@@ -1,3 +1,5 @@
+# ConfigMap stores non-sensitive configuration data as key-value pairs
+# Decouples configuration from container images for better portability
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,4 +7,10 @@ metadata:
   labels:
     app: backend
 data:
+  # All values must be strings in YAML
+  # These become environment variables when loaded with 'envFrom'
+  # For sensitive data (passwords, API keys), use Secrets instead
   PORT: "3000"
+  # Add more config here:
+  # LOG_LEVEL: "info"
+  # API_TIMEOUT: "5000"

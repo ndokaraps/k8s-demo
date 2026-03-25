@@ -1,3 +1,5 @@
+# Service provides a stable network endpoint for a set of Pods
+# Acts as an internal load balancer distributing traffic across matching Pods
 apiVersion: v1
 kind: Service
 metadata:
@@ -5,11 +7,26 @@ metadata:
   labels:
     app: backend
 spec:
+  # Service type determines how the Service is exposed
+  # NodePort: accessible via <NodeIP>:<NodePort> on every cluster node
+  # ClusterIP (default): only accessible within the cluster
+  # LoadBalancer: provisions cloud load balancer (AWS ELB, GCP LB, etc.)
   type: NodePort
+  
+  # Selector determines which Pods receive traffic from this Service
+  # Matches Pods with label "app: backend"
   selector:
     app: backend
+  
   ports:
     - name: http
+      # Port exposed by the Service (what clients connect to)
+      # Other Pods can reach this at: backend-service:80
       port: 80
+      # Port on the container where traffic is forwarded
+      # Maps Service port 80 -> Container port 3000
       targetPort: 3000
+      # NodePort: static port on each node (range: 30000-32767)
+      # Accessible externally at: <minikube-ip>:30080
+      # Useful for local development; in production use Ingress or LoadBalancer
       nodePort: 30080

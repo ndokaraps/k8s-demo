@@ -1,3 +1,5 @@
+# Deployment manages a set of identical Pods and ensures they are running
+# It handles rolling updates, rollbacks, and self-healing
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,47 +7,91 @@ metadata:
   labels:
     app: backend
 spec:
+  # Number of Pod replicas to maintain
+  # Set to 1 for this demo; in production, use 3+ for high availability
   replicas: 1
+  
+  # Selector determines which Pods this Deployment manages
+  # Must match the labels in template.metadata.labels
   selector:
     matchLabels:
       app: backend
+  
+  # Rolling update strategy ensures zero-downtime deployments
   strategy:
     type: RollingUpdate
     rollingUpdate:
+      # maxSurge: can create 1 extra Pod above desired count during rollout
+      # Allows new version to start before old version terminates
       maxSurge: 1
+      # maxUnavailable: 0 ensures all replicas stay available during update
+      # New Pod must be Ready before old Pod is terminated
       maxUnavailable: 0
+  
+  # Template defines the Pod specification
   template:
     metadata:
+      # Labels applied to each Pod created by this Deployment
+      # These must match the selector above
       labels:
         app: backend
     spec:
       containers:
         - name: backend
+          # Image to run in this container
           image: backend:v1
+          # imagePullPolicy: Never tells K8s to use local images only
+          # Required for Minikube when using locally built images
+          # In production, use "Always" or "IfNotPresent" with a registry
           imagePullPolicy: Never
           ports:
+            # Port the container listens on internally
             - containerPort: 3000
+          
+          # Load ALL key-value pairs from ConfigMap as environment variables
+          # Alternative: use 'env' to load specific keys individually
           envFrom:
             - configMapRef:
                 name: backend-config
+          
+          # Resource requests and limits control scheduling and QoS
           resources:
+            # Requests: guaranteed resources for this container
+            # Used by scheduler to decide which node can run this Pod
             requests:
-              cpu:    "100m"
-              memory: "128Mi"
+              cpu:    "100m"  # 100 millicores = 0.1 CPU core
+              memory: "128Mi" # 128 mebibytes
+            # Limits: maximum resources this container can use
+            # Container is throttled (CPU) or killed (memory) if exceeded
             limits:
-              cpu:    "200m"
+              cpu:    "200m"  # 200 millicores = 0.2 CPU core
               memory: "256Mi"
+          
+          # Liveness probe determines if container is healthy
+          # If this fails, Kubernetes RESTARTS the container
+          # Use for detecting deadlocks or unrecoverable application states
           livenessProbe:
             httpGet:
               path: /api/health
               port: 3000
+            # Wait 5 seconds after container starts before first check
             initialDelaySeconds: 5
+            # Check every 10 seconds
             periodSeconds: 10
+            # Restart container after 3 consecutive failures (30 seconds)
             failureThreshold: 3
+          
+          # Readiness probe determines if container is ready to receive traffic
+          # If this fails, Pod is REMOVED from Service endpoints (no restart)
+          # Use for temporary unavailability like warming up or loading data
           readinessProbe:
             httpGet:
               path: /api/health
               port: 3000
+            # Wait 3 seconds after container starts before first check
+            # Shorter than liveness to accept traffic sooner
             initialDelaySeconds: 3
+            # Check every 5 seconds (more frequent than liveness)
             periodSeconds: 5
+            # Remove from Service after 2 consecutive failures (10 seconds)
             failureThreshold: 2

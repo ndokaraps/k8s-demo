@@ -1,3 +1,5 @@
+# Service for PostgreSQL database
+# Provides stable DNS name and IP for database access within the cluster
 apiVersion: v1
 kind: Service
 metadata:
@@ -5,14 +7,23 @@ metadata:
   labels:
     app: postgres
 spec:
-  # ClusterIP = internal only, not accessible from outside the cluster.
+  # ClusterIP = internal only, not accessible from outside the cluster
+  # This is the default and recommended type for databases
+  # Security best practice: never expose databases directly to the internet
   # Your backend pods reach the database at:
-  # postgres-service:5432
-  # Kubernetes DNS resolves that name automatically.
+  # postgres-service:5432 (or postgres-service.default.svc.cluster.local)
+  # Kubernetes DNS resolves that name automatically
   type: ClusterIP
+  
+  # Selector targets Pods with matching labels
+  # Traffic is distributed across all matching Pods (typically just 1 for StatefulSet)
   selector:
     app: postgres
+  
   ports:
     - name: postgres
+      # Port exposed by the Service (what clients connect to)
       port: 5432
+      # Port on the container (PostgreSQL default port)
       targetPort: 5432
+      # No nodePort: not needed for ClusterIP Services
